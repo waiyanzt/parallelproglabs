@@ -6,13 +6,14 @@
 #include <malloc.h>
 #include <math.h>
 #include <stdlib.h>
+#include <time.h>
 
 // CUDA runtime
 #include <cuda_runtime.h>
 
 // Helper functions and utilities to work with CUDA
 #include "helper_functions.h"
-#include "helper_cuda.h"
+// #include "helper_cuda.h"	// old helper header does not compile with CUDA 13
 
 
 // setting the number of trials in the monte carlo simulation:
@@ -90,12 +91,12 @@ MonteCarlo( float *dvs, float *dths, float *dgs, float *dhs, float *dds, int *dh
 	// see if the ball doesn't even reach the cliff:
 	float t = -vy / ( 0.5*GRAVITY );
 	float x = vx * t;
-	if( x > g )	// by claude: x is the horizontal distance traveled before landing at launch height; if it exceeds g (ground distance to cliff), the ball reaches the cliff
+	if( x > g )
 	{
 		// see if the ball hits the vertical cliff face:
 		t = g / vx;
 		float y = vy*t + 0.5*GRAVITY*t*t;
-		if( y > h )	// by claude: y is the ball's height when it reaches the cliff's horizontal position; if y > h (cliff height), the ball clears the cliff face instead of slamming into it
+		if( y > h )
 		{
 			// the ball hits the upper deck:
 			float a = 0.5 * GRAVITY;
@@ -116,9 +117,9 @@ MonteCarlo( float *dvs, float *dths, float *dgs, float *dhs, float *dds, int *dh
 			float upperDist = vx * tmax  -  g;
 
 			// see if the ball hits the castle:
-			if(  fabs( upperDist - d ) < TOL )	// by claude: upperDist is where the ball lands past the cliff edge; the castle is at distance d; if the landing point is within TOL meters of d, it counts as a hit
+			if(  fabs( upperDist - d ) < TOL )
 			{
-				dhits[gid] = 1;	// by claude: record a hit for this trial; later the host sums dhits[] to count total hits across all NUMTRIALS threads
+				dhits[gid] = 1;
 			}
 		} // if ball clears the cliff face
 	} // if ball gets as far as the cliff face
@@ -158,7 +159,6 @@ main( int argc, char* argv[ ] )
 	CudaCheckError( );
 
 	// copy host memory to the device:
-	// by claude: signature is cudaMemcpy(dst, src, sizeInBytes, direction). We pass NUMTRIALS*sizeof(float) bytes and use cudaMemcpyHostToDevice since we're moving the random input arrays from host RAM into the device pointers allocated above
 	cudaMemcpy( dvs,  hvs,  NUMTRIALS*sizeof(float), cudaMemcpyHostToDevice );
 	cudaMemcpy( dths, hths, NUMTRIALS*sizeof(float), cudaMemcpyHostToDevice );
 	cudaMemcpy( dgs,  hgs,  NUMTRIALS*sizeof(float), cudaMemcpyHostToDevice );
@@ -184,7 +184,6 @@ main( int argc, char* argv[ ] )
 	CudaCheckError( );
 
 	// execute the kernel:
-	// by claude: <<< grid, threads >>> is CUDA's triple-chevron launch syntax — grid is the number of blocks, threads is threads-per-block. The kernel args must be device pointers (dvs, dths, ...) so each thread can index its trial by gid
 	MonteCarlo<<< grid, threads >>>( dvs, dths, dgs, dhs, dds,    dhits );
 
 	// record the stop event:
@@ -206,7 +205,6 @@ main( int argc, char* argv[ ] )
 	double megaTrialsPerSecond = trialsPerSecond / 1000000.;
 
 	// copy result from the device to the host:
-	// by claude: pulling the per-trial hit flags back to the host; dhits is an int array so we use sizeof(int), and direction is cudaMemcpyDeviceToHost (opposite of the H->D copies above)
 	cudaMemcpy( hhits, dhits, NUMTRIALS*sizeof(int), cudaMemcpyDeviceToHost );
 	CudaCheckError( );
 
